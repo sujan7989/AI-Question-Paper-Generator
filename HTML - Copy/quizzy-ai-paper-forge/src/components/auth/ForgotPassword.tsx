@@ -235,7 +235,7 @@ export function ForgotPassword() {
             <Button
               type="button"
               variant="ghost"
-              className="w-full"
+              className="w-full text-gray-700 hover:bg-gray-100 hover:text-gray-900"
               onClick={() => navigate('/auth')}
             >
               <ArrowLeft className="h-4 w-4 mr-2" />
@@ -282,7 +282,7 @@ export function ForgotPassword() {
             <Button
               type="button"
               variant="ghost"
-              className="w-full"
+              className="w-full text-gray-700 hover:bg-gray-100 hover:text-gray-900"
               onClick={() => setStep('email')}
             >
               <ArrowLeft className="h-4 w-4 mr-2" />

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
-import { Eye, EyeOff, Mail, Loader2, Lock } from "lucide-react"
+import { Eye, EyeOff, LogIn, Loader2, Lock } from "lucide-react"
 import { checkNetworkStatus, handleNetworkError } from "@/integrations/supabase/client"
 import { useNavigate } from "react-router-dom"
 
@@ -112,6 +112,7 @@ export function LoginForm() {
             className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
             onClick={() => setShowPassword(!showPassword)}
             disabled={isLoading}
+            aria-label={showPassword ? "Hide password" : "Show password"}
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4 text-black" />
@@ -141,7 +142,7 @@ export function LoginForm() {
           </>
         ) : (
           <>
-            <Mail className="mr-2 h-4 w-4" />
+            <LogIn className="mr-2 h-4 w-4" />
             Sign In
           </>
         )}
