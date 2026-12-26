@@ -8,6 +8,8 @@ import { UserManagement } from '@/components/UserManagement';
 import { Analytics } from '@/components/Analytics';
 import { ProfilePage } from '@/components/ProfilePage';
 import { QuestionBank } from '@/components/QuestionBank';
+import { PaperComparison } from '@/components/PaperComparison';
+import { PaperArchive } from '@/components/PaperArchive';
 import { NotificationBell } from '@/components/NotificationBell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,7 +21,7 @@ import {
   BookOpen, FileText, Users, LogOut, PlusCircle, CheckCircle,
   GraduationCap, Book, Download, Home, FilePlus, BarChart,
   Trash2, Eye, Search, Menu, X, UserCircle, Database,
-  ChevronUp, ChevronDown, Settings,
+  ChevronUp, ChevronDown, Settings, ShieldCheck, UserCheck, GitCompare, Archive,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -27,7 +29,7 @@ import { downloadPaperAsPDF } from "@/lib/paper";
 import { QuestionPaperPreview } from "@/components/QuestionPaperPreview";
 import { useToast } from "@/hooks/use-toast";
 
-type DashboardView = 'overview' | 'subjects' | 'configure' | 'users' | 'analytics' | 'profile' | 'bank';
+type DashboardView = 'overview' | 'subjects' | 'configure' | 'users' | 'analytics' | 'profile' | 'bank' | 'compare' | 'archive';
 
 // Confetti burst helper
 function launchConfetti() {
@@ -71,7 +73,12 @@ export function Dashboard() {
   const [showPapersDialog, setShowPapersDialog] = useState(false);
   const [previewPaper, setPreviewPaper] = useState<any | null>(null);
   const [subjectToDelete, setSubjectToDelete] = useState<{ id: string; name: string } | null>(null);
-  const [selectedPapers, setSelectedPapers] = useState<number[]>([]);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    description: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [selectedPapers, setSelectedPapers] = useState<string[]>([]);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [paperSearch, setPaperSearch] = useState('');
   const [paperDateFilter, setPaperDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
@@ -126,11 +133,15 @@ export function Dashboard() {
   });
 
   const { data: questionPapers = [], isLoading: papersLoading } = useQuery({
-    queryKey: ['papers', user?.id],
+    queryKey: ['papers', user?.id, profile?.role, subjects.length],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('question_papers').select('*').eq('user_id', user?.id)
+      const baseQuery = supabase
+        .from('question_papers')
+        .select('*')
         .order('created_at', { ascending: false });
+      const { data, error } = profile?.role === 'admin'
+        ? await baseQuery
+        : await baseQuery.eq('user_id', user?.id);
       if (error) throw error;
       return data?.map(paper => {
         const subject = subjects.find(s => s.id === paper.subject_id);
@@ -187,43 +198,62 @@ export function Dashboard() {
     }
   };
 
-  const handleDeletePaper = async (paperId: string, paperTitle: string) => {
-    if (!confirm(`Delete "${paperTitle}"? This cannot be undone.`)) return;
-    try {
-      const { error } = await supabase.from('question_papers').delete().eq('id', paperId).eq('user_id', user?.id);
-      if (error) throw error;
-      setSelectedPapers(prev => prev.filter(id => id !== paperId));
-      await queryClient.invalidateQueries({ queryKey: ['papers'] });
-      toast({ title: "Deleted", description: `"${paperTitle}" deleted.` });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    }
+  const handleDeletePaper = (paperId: string, paperTitle: string) => {
+    setConfirmAction({
+      title: 'Delete Question Paper',
+      description: `Delete "${paperTitle}"? This cannot be undone.`,
+      onConfirm: async () => {
+        try {
+          const { error } = await supabase.from('question_papers').delete().eq('id', paperId).eq('user_id', user?.id);
+          if (error) throw error;
+          setSelectedPapers(prev => prev.filter(id => id !== paperId));
+          await queryClient.invalidateQueries({ queryKey: ['papers'] });
+          toast({ title: "Deleted", description: `"${paperTitle}" deleted.` });
+        } catch (error: any) {
+          toast({ title: "Error", description: error.message, variant: "destructive" });
+        }
+      },
+    });
   };
 
-  const handleBulkDelete = async () => {
-    if (!selectedPapers.length || !confirm(`Delete ${selectedPapers.length} paper(s)?`)) return;
-    try {
-      const { error } = await supabase.from('question_papers').delete().in('id', selectedPapers).eq('user_id', user?.id);
-      if (error) throw error;
-      setSelectedPapers([]);
-      await queryClient.invalidateQueries({ queryKey: ['papers'] });
-      toast({ title: "Deleted", description: `${selectedPapers.length} paper(s) deleted.` });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    }
+  const handleBulkDelete = () => {
+    if (!selectedPapers.length) return;
+    const count = selectedPapers.length;
+    setConfirmAction({
+      title: 'Delete Selected Papers',
+      description: `Delete ${count} selected paper(s)? This cannot be undone.`,
+      onConfirm: async () => {
+        try {
+          const { error } = await supabase.from('question_papers').delete().in('id', selectedPapers).eq('user_id', user?.id);
+          if (error) throw error;
+          setSelectedPapers([]);
+          await queryClient.invalidateQueries({ queryKey: ['papers'] });
+          toast({ title: "Deleted", description: `${count} paper(s) deleted.` });
+        } catch (error: any) {
+          toast({ title: "Error", description: error.message, variant: "destructive" });
+        }
+      },
+    });
   };
 
-  const handleBulkDeleteSubjects = async () => {
-    if (!selectedSubjects.length || !confirm(`Delete ${selectedSubjects.length} subject(s) and all their papers?`)) return;
-    try {
-      const { error } = await supabase.from('subjects').delete().in('id', selectedSubjects).eq('user_id', user?.id);
-      if (error) throw error;
-      setSelectedSubjects([]);
-      await queryClient.invalidateQueries({ queryKey: ['subjects'] });
-      toast({ title: "Deleted", description: `${selectedSubjects.length} subject(s) deleted.` });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    }
+  const handleBulkDeleteSubjects = () => {
+    if (!selectedSubjects.length) return;
+    const count = selectedSubjects.length;
+    setConfirmAction({
+      title: 'Delete Selected Subjects',
+      description: `Delete ${count} selected subject(s) and all their papers? This cannot be undone.`,
+      onConfirm: async () => {
+        try {
+          const { error } = await supabase.from('subjects').delete().in('id', selectedSubjects).eq('user_id', user?.id);
+          if (error) throw error;
+          setSelectedSubjects([]);
+          await queryClient.invalidateQueries({ queryKey: ['subjects'] });
+          toast({ title: "Deleted", description: `${count} subject(s) deleted.` });
+        } catch (error: any) {
+          toast({ title: "Error", description: error.message, variant: "destructive" });
+        }
+      },
+    });
   };
 
   const handleDownload = async (paper: any) => {
@@ -246,6 +276,8 @@ export function Dashboard() {
     { name: 'Subject Setup', icon: BookOpen, view: 'subjects' },
     { name: 'Generate Papers', icon: FilePlus, view: 'configure' },
     { name: 'Question Bank', icon: Database, view: 'bank' },
+    { name: 'Compare', icon: GitCompare, view: 'compare' },
+    { name: 'Archive', icon: Archive, view: 'archive' },
     { name: 'Analytics', icon: BarChart, view: 'analytics' },
     ...(profile?.role === 'admin' ? [{ name: 'User Management', icon: Users, view: 'users' }] : []),
   ];
@@ -269,6 +301,10 @@ export function Dashboard() {
         return <div key={viewKey} className="view-enter"><Analytics /></div>;
       case 'bank':
         return <div key={viewKey} className="view-enter"><QuestionBank /></div>;
+      case 'compare':
+        return <div key={viewKey} className="view-enter"><PaperComparison papers={questionPapers} onBack={() => navigateTo('overview')} /></div>;
+      case 'archive':
+        return <div key={viewKey} className="view-enter"><PaperArchive papers={questionPapers} /></div>;
       case 'profile':
         return <div key={viewKey} className="view-enter"><ProfilePage /></div>;
       default:
@@ -309,9 +345,9 @@ export function Dashboard() {
                 ) : null;
 
                 if (widgetId === 'subjects') return (
-                  <div key="subjects" className="flex items-stretch gap-1">
+                  <div key="subjects" className="flex items-stretch gap-1 stagger-1">
                     {subjectsLoading ? <SkeletonCard /> : (
-                      <Card className="flex-1 cursor-pointer hover:bg-accent/50 transition-all duration-200 btn-micro" onClick={() => setShowSubjectsDialog(true)}>
+                      <Card className="flex-1 cursor-pointer glass-surface card-interactive" onClick={() => setShowSubjectsDialog(true)}>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                           <CardTitle className="text-sm font-medium">Active Subjects</CardTitle>
                           <Book className="h-4 w-4 text-muted-foreground" />
@@ -326,9 +362,9 @@ export function Dashboard() {
                   </div>
                 );
                 if (widgetId === 'papers') return (
-                  <div key="papers" className="flex items-stretch gap-1">
+                  <div key="papers" className="flex items-stretch gap-1 stagger-2">
                     {papersLoading ? <SkeletonCard /> : (
-                      <Card className="flex-1 cursor-pointer hover:bg-accent/50 transition-all duration-200 btn-micro" onClick={() => setShowPapersDialog(true)}>
+                      <Card className="flex-1 cursor-pointer glass-surface card-interactive" onClick={() => setShowPapersDialog(true)}>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                           <CardTitle className="text-sm font-medium">Papers Generated</CardTitle>
                           <FileText className="h-4 w-4 text-muted-foreground" />
@@ -343,8 +379,8 @@ export function Dashboard() {
                   </div>
                 );
                 if (widgetId === 'team') return profile?.role === 'admin' ? (
-                  <div key="team" className="flex items-stretch gap-1">
-                    <Card className="flex-1">
+                  <div key="team" className="flex items-stretch gap-1 stagger-3">
+                    <Card className="flex-1 glass-surface card-interactive">
                       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Team Members</CardTitle>
                         <Users className="h-4 w-4 text-muted-foreground" />
@@ -358,8 +394,8 @@ export function Dashboard() {
                   </div>
                 ) : null;
                 if (widgetId === 'avg') return (
-                  <div key="avg" className="flex items-stretch gap-1">
-                    <Card className="flex-1">
+                  <div key="avg" className="flex items-stretch gap-1 stagger-4">
+                    <Card className="flex-1 glass-surface card-interactive">
                       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Papers per Subject</CardTitle>
                         <CheckCircle className="h-4 w-4 text-muted-foreground" />
@@ -407,7 +443,7 @@ export function Dashboard() {
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <span className="text-xs text-muted-foreground">{staffPapers.length} papers</span>
-                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${staffPapers.length > 0 ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${staffPapers.length > 0 ? 'bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'}`}>
                               {staffPapers.length > 0 ? 'Active' : 'No papers'}
                             </span>
                           </div>
@@ -561,7 +597,7 @@ export function Dashboard() {
 
             {/* Quick Actions + System Status */}
             <div className="grid gap-4 md:grid-cols-3">
-              <Card>
+              <Card className="glass-surface card-interactive stagger-3">
                 <CardHeader>
                   <CardTitle className="flex items-center"><PlusCircle className="w-5 h-5 mr-2" />Quick Actions</CardTitle>
                   <CardDescription>Common tasks to get you started</CardDescription>
@@ -582,7 +618,7 @@ export function Dashboard() {
               </Card>
 
               {/* Recent Activity */}
-              <Card>
+              <Card className="glass-surface card-interactive stagger-4">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <FileText className="w-5 h-5" />Recent Papers
@@ -615,7 +651,7 @@ export function Dashboard() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="glass-surface card-interactive stagger-5">
                 <CardHeader>
                   <CardTitle>Activity Summary</CardTitle>
                   <CardDescription>Your usage at a glance</CardDescription>
@@ -687,10 +723,12 @@ export function Dashboard() {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-muted/40">
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/95 backdrop-blur px-4 sm:px-6">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b glass-surface px-4 sm:px-6 shadow-sm">
         <div className="flex items-center gap-2 shrink-0">
-          <GraduationCap className="h-6 w-6 text-primary" />
-          <span className="text-lg font-bold hidden lg:block">QuestionCraft AI</span>
+          <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
+            <GraduationCap className="h-5 w-5" />
+          </div>
+          <span className="text-lg font-bold hidden lg:block gradient-text-animated">QuestionCraft AI</span>
         </div>
 
         {/* Desktop nav — scrollable so it never pushes logout off screen */}
@@ -715,8 +753,16 @@ export function Dashboard() {
           {/* Feature 9: Notification Bell */}
           <NotificationBell />
           {/* Role badge */}
-          <span className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${profile?.role === 'admin' ? 'bg-red-100 text-red-700 border border-red-300' : 'bg-blue-100 text-blue-700 border border-blue-300'}`}>
-            {profile?.role === 'admin' ? '🔑 Admin' : '👤 Staff'}
+          <span className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 border ${
+            profile?.role === 'admin'
+              ? 'bg-red-100 text-red-700 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800'
+              : 'bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
+          }`}>
+            {profile?.role === 'admin' ? (
+              <><ShieldCheck className="w-3 h-3" />Admin</>
+            ) : (
+              <><UserCheck className="w-3 h-3" />Staff</>
+            )}
           </span>
           {/* Profile avatar button */}
           <Button
@@ -785,6 +831,28 @@ export function Dashboard() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDeleteSubject}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!confirmAction} onOpenChange={() => setConfirmAction(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                const action = confirmAction;
+                setConfirmAction(null);
+                if (action) await action.onConfirm();
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

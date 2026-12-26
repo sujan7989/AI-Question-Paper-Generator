@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import FloatingBackground from "./components/FloatingBackground";
 import { ForgotPassword } from "./components/auth/ForgotPassword";
 import { ResetPassword } from "./components/ResetPassword";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GraduationCap } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -48,28 +49,30 @@ const ProtectedRoute = () => {
 const App = () => {
   const { user } = useAuth();
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <FloatingBackground />
-        <div className="relative z-10">
-          <BrowserRouter basename="/" >
-            <Routes>
-              <Route path="/auth" element={user ? <Navigate to="/" /> : <AuthPage />} />
-              <Route path="/forgot-password" element={<ForgotPassword />} />
-              <Route path="/reset-password" element={<ResetPassword />} />
-              {/* Commented out until UpdatePassword component is imported */}
-              {/* <Route path="/updatepassword" element={<UpdatePassword />} /> */}
-              <Route element={<ProtectedRoute />}>
-                <Route path="/" element={<Index />} />
-              </Route>
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </BrowserRouter>
-        </div>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner />
+          <FloatingBackground />
+          <div className="relative z-10">
+            <BrowserRouter basename="/" >
+              <Routes>
+                <Route path="/auth" element={user ? <Navigate to="/" /> : <AuthPage />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
+                {/* Commented out until UpdatePassword component is imported */}
+                {/* <Route path="/updatepassword" element={<UpdatePassword />} /> */}
+                <Route element={<ProtectedRoute />}>
+                  <Route path="/" element={<Index />} />
+                </Route>
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </BrowserRouter>
+          </div>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 };
 

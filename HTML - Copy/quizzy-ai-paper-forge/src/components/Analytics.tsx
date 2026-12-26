@@ -439,7 +439,10 @@ export function Analytics() {
             </div>
             <div className="flex items-center justify-between pt-2 border-t">
               <span className="text-sm">AI Engine</span>
-              <Badge variant="default" className="bg-green-500">Online</Badge>
+              <Badge variant="default" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 text-emerald-500 pulse-dot inline-block" />
+                Online
+              </Badge>
             </div>
           </CardContent>
         </Card>

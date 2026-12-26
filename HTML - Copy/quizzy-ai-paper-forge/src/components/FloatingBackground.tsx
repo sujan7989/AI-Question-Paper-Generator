@@ -1,54 +1,48 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 
-interface FloatingItem {
-  id: number;
-  icon: string;
-  x: number;
-  y: number;
-  size: number;
-  opacity: number;
-  duration: number;
-  delay: number;
-}
-
-// Only academic/relevant icons, fewer and subtler
-const icons = ['📄', '📚', '✏️', '🎓', '📝', '🔬', '📊', '💡', '🎯', '📐'];
-
-const FloatingBackground = () => {
-  const [items, setItems] = useState<FloatingItem[]>([]);
-
-  useEffect(() => {
-    const generated: FloatingItem[] = Array.from({ length: 18 }, (_, i) => ({
-      id: i,
-      icon: icons[i % icons.length],
-      x: Math.random() * 100,
-      y: Math.random() * 100,
-      size: 18 + Math.random() * 22,
-      opacity: 0.06 + Math.random() * 0.10,
-      duration: 18 + Math.random() * 14,
-      delay: Math.random() * 8,
-    }));
-    setItems(generated);
-  }, []);
-
+/**
+ * Ambient animated gradient mesh + subtle architectural dot grid.
+ * Uses GPU-accelerated transform keyframes and respects dark/light themes
+ * as well as prefers-reduced-motion.
+ */
+const FloatingBackground: React.FC = () => {
   return (
-    <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10" aria-hidden="true">
-      {items.map(item => (
-        <div
-          key={item.id}
-          className="absolute animate-float-smooth select-none"
-          style={{
-            left: `${item.x}%`,
-            top: `${item.y}%`,
-            fontSize: `${item.size}px`,
-            opacity: item.opacity,
-            animationDuration: `${item.duration}s`,
-            animationDelay: `${item.delay}s`,
-          }}
-        >
-          {item.icon}
-        </div>
-      ))}
+    <div
+      className="fixed inset-0 overflow-hidden pointer-events-none -z-10"
+      aria-hidden="true"
+    >
+      {/* Subtle dot grid */}
+      <div
+        className="absolute inset-0 opacity-[0.35] dark:opacity-[0.18]"
+        style={{
+          backgroundImage:
+            'radial-gradient(hsl(var(--muted-foreground) / 0.25) 1px, transparent 1px)',
+          backgroundSize: '28px 28px',
+        }}
+      />
+
+      {/* Ambient gradient orbs */}
+      <div
+        className="animate-orb-1 absolute -top-24 -left-24 h-[420px] w-[420px] rounded-full blur-3xl opacity-25 dark:opacity-20"
+        style={{
+          background:
+            'radial-gradient(circle, hsl(var(--primary)) 0%, transparent 70%)',
+        }}
+      />
+      <div
+        className="animate-orb-2 absolute top-1/3 -right-32 h-[480px] w-[480px] rounded-full blur-3xl opacity-20 dark:opacity-15"
+        style={{
+          background:
+            'radial-gradient(circle, #3b82f6 0%, transparent 70%)',
+        }}
+      />
+      <div
+        className="animate-orb-3 absolute -bottom-28 left-1/3 h-[380px] w-[380px] rounded-full blur-3xl opacity-20 dark:opacity-15"
+        style={{
+          background:
+            'radial-gradient(circle, #8b5cf6 0%, transparent 70%)',
+        }}
+      />
     </div>
   );
 };

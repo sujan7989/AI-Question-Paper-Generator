@@ -7,6 +7,8 @@ import { type ApiProvider } from '@/lib/ai';
 import { useToast } from '@/hooks/use-toast';
 import { type EvaluationReport } from '@/lib/evaluator';
 import { saveQuestionToBank } from '@/components/QuestionBank';
+import { PaperRating } from '@/components/PaperRating';
+import { getAuthHeaders } from '@/integrations/supabase/client';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 interface QuestionPaperPreviewProps {
@@ -362,9 +364,10 @@ Q1_ANSWER: • point • point • point
 Q2_ANSWER: • 1. Heading: sub-point, sub-point • 2. Heading: sub-point • [Diagram: name] • [Formula: name]
 (one line per question, use • as separator between points)`;
 
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${window.location.origin}/api/nvidia`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           model: 'meta/llama-3.1-405b-instruct',
           messages: [{ role: 'user', content: prompt }],
@@ -463,9 +466,10 @@ Rules:
 
 Generate Q${startIdx + 1} to Q${endIdx} now:`;
 
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${window.location.origin}/api/groq`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           model: 'llama-3.3-70b-versatile',
           messages: [
@@ -527,9 +531,10 @@ Generate Q${startIdx + 1} to Q${endIdx} now:`;
         toast({ title: `${partName} regenerated ✓`, description: `${renumbered.length} new questions generated.` });
       } else {
         // Fallback to NVIDIA if Groq fails
+        const nvHeaders = await getAuthHeaders();
         const nvRes = await fetch(`${window.location.origin}/api/nvidia`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: nvHeaders,
           body: JSON.stringify({
             model: 'meta/llama-3.1-8b-instruct',
             messages: [{ role: 'user', content: prompt }],
@@ -582,9 +587,10 @@ Generate Q${startIdx + 1} to Q${endIdx} now:`;
     setRegeneratingIdx(idx);
     try {
       const prompt = `You are an exam question writer. Rewrite the following exam question to be clearer and more academically rigorous, keeping the same Bloom's level (${q.pattern}) and topic. Return ONLY the new question text, nothing else.\n\nOriginal: ${q.question}`;
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${window.location.origin}/api/nvidia`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           model: 'meta/llama-3.1-405b-instruct',
           messages: [{ role: 'user', content: prompt }],
@@ -907,6 +913,11 @@ Generate Q${startIdx + 1} to Q${endIdx} now:`;
         <div style={{ minWidth: '600px' }}>
           <iframe ref={iframeRef} title="Question Paper Preview" className="w-full" style={{ border: 'none', minHeight: '800px', display: 'block' }} />
         </div>
+      </div>
+
+      {/* Paper Quality Rating */}
+      <div className="pt-2">
+        <PaperRating paperId={paper.id} />
       </div>
 
       {/* Answer Key */}

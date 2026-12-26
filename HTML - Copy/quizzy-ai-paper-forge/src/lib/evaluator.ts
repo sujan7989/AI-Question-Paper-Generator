@@ -1,6 +1,7 @@
 // AI Evaluation Engine
 // Scores each question for difficulty, Bloom accuracy, and confidence
 // Uses the existing NVIDIA proxy — no new API keys needed
+import { getAuthHeaders } from '@/integrations/supabase/client';
 
 export interface QuestionEvaluation {
   question: string;
@@ -57,9 +58,10 @@ ${questions.map((q, i) => `${i + 1}. [${q.bloom_level}] ${q.question}`).join('\n
 
 Respond ONLY with a valid JSON array of evaluation objects, one per question. No extra text.`;
 
+  const authHeaders = await getAuthHeaders();
   const response = await fetch(`${window.location.origin}/api/nvidia`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({
       model: 'meta/llama-3.1-405b-instruct',
       messages: [{ role: 'user', content: prompt }],

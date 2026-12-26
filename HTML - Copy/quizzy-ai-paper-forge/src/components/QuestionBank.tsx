@@ -4,6 +4,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Database, Trash2, Search, Copy, BookMarked } from 'lucide-react';
 
 export interface BankQuestion {
@@ -45,6 +55,7 @@ const bloomColors: Record<string, string> = {
 export function QuestionBank() {
   const [bank, setBank] = useState<BankQuestion[]>(loadBank);
   const [search, setSearch] = useState('');
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const { toast } = useToast();
 
   const filtered = bank.filter(q =>
@@ -66,9 +77,13 @@ export function QuestionBank() {
   };
 
   const handleClearAll = () => {
-    if (!confirm('Clear all saved questions?')) return;
+    setConfirmClearOpen(true);
+  };
+
+  const confirmClearAll = () => {
     setBank([]);
     saveBank([]);
+    setConfirmClearOpen(false);
     toast({ title: 'Question bank cleared' });
   };
 
@@ -176,6 +191,23 @@ export function QuestionBank() {
           </div>
         </>
       )}
+
+      <AlertDialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear Question Bank</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to remove all {bank.length} saved question(s)? This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmClearAll} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Clear All
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

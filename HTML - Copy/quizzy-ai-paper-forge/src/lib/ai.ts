@@ -1,4 +1,5 @@
 // AI Question Generation - Multiple provider support
+import { getAuthHeaders } from '@/integrations/supabase/client';
 
 export type ApiProvider = 'local' | 'gemini' | 'nvidia' | 'openrouter' | 'anthropic';
 
@@ -30,16 +31,39 @@ export async function generateQuestionsFromPDFs(
 
 /**
  * Generate questions from a full prompt string.
- * NVIDIA is primary — it's the only reliable provider with a valid key.
+ * Respects the user's selected provider first, then falls back cleanly.
  */
-export async function generateQuestions(_provider: ApiProvider, prompt: string): Promise<string> {
-  // Groq — 1-2s response, free, reliable when not rate limited
-  const groqResult = await generateWithGroq(prompt);
-  if (groqResult && groqResult.length > 100) return groqResult;
+export async function generateQuestions(provider: ApiProvider, prompt: string): Promise<string> {
+  if (provider === 'local') {
+    const localResult = localExtractQuestions(prompt);
+    if (localResult && localResult.length > 50) return localResult;
+  }
 
-  // NVIDIA fallback via proxy
-  const nvidiaResult = await generateWithNvidiaAIFullPrompt(prompt);
-  if (nvidiaResult && nvidiaResult.length > 100) return nvidiaResult;
+  const order: Array<{ name: string; fn: () => Promise<string> }> = [];
+  const add = (name: string, fn: () => Promise<string>) => {
+    if (!order.some((o) => o.name === name)) order.push({ name, fn });
+  };
+
+  // Try selected provider first
+  if (provider === 'gemini') add('gemini', () => generateWithGeminiAIFullPrompt(prompt));
+  if (provider === 'anthropic') add('anthropic', () => generateWithAnthropicAIFullPrompt(prompt));
+  if (provider === 'openrouter') add('openrouter', () => generateWithOpenRouterFast(prompt));
+  if (provider === 'nvidia') add('nvidia', () => generateWithNvidiaAIFullPrompt(prompt));
+
+  // Reliable fallbacks
+  add('groq', () => generateWithGroq(prompt));
+  add('nvidia', () => generateWithNvidiaAIFullPrompt(prompt));
+  add('gemini', () => generateWithGeminiAIFullPrompt(prompt));
+  add('openrouter', () => generateWithOpenRouterFast(prompt));
+
+  for (const candidate of order) {
+    try {
+      const result = await candidate.fn();
+      if (result && result.length > 100) return result;
+    } catch {
+      // continue to next provider
+    }
+  }
 
   throw new Error('AI providers are busy. Please try again in a moment.');
 }
@@ -108,9 +132,10 @@ async function generateWithGroq(fullPrompt: string): Promise<string> {
       }
       const controller = new AbortController();
       const tid = setTimeout(() => controller.abort(), 15000);
+      const authHeaders = await getAuthHeaders();
       const response = await fetch(`${window.location.origin}/api/groq`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           model: 'llama-3.3-70b-versatile',
           messages: [
@@ -150,9 +175,10 @@ async function generateWithOpenRouterFast(fullPrompt: string): Promise<string> {
   try {
     const controller = new AbortController();
     const tid = setTimeout(() => controller.abort(), 9000);
+    const authHeaders = await getAuthHeaders();
     const response = await fetch(`${window.location.origin}/api/openrouter`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         model: 'openrouter/auto',
         messages: [{ role: 'user', content: fullPrompt }],
@@ -204,10 +230,11 @@ async function generateWithClaudeSonnet(fullPrompt: string): Promise<string> {
 async function generateWithGeminiAIFullPrompt(fullPrompt: string): Promise<string> {
   try {
     const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 9000);
+    const tid = setTimeout(() => controller.abort(), 22000);
+    const authHeaders = await getAuthHeaders();
     const response = await fetch(`${window.location.origin}/api/gemini`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         model: 'gemini-2.0-flash',
         contents: [{ parts: [{ text: fullPrompt }] }],
@@ -233,10 +260,11 @@ async function generateWithNvidiaDirectBrowser(_fullPrompt: string): Promise<str
 async function generateWithNvidiaAIFullPrompt(fullPrompt: string): Promise<string> {
   try {
     const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 9000);
+    const tid = setTimeout(() => controller.abort(), 25000);
+    const authHeaders = await getAuthHeaders();
     const response = await fetch(`${window.location.origin}/api/nvidia`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         model: 'meta/llama-3.1-8b-instruct',  // Fast 8B model — responds in 2-3s
         messages: [{ role: 'user', content: fullPrompt }],
@@ -261,9 +289,10 @@ async function generateWithAnthropicAIFullPrompt(fullPrompt: string): Promise<st
   try {
     const controller = new AbortController();
     const tid = setTimeout(() => controller.abort(), 9000);
+    const authHeaders = await getAuthHeaders();
     const response = await fetch(`${window.location.origin}/api/anthropic`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         model: 'claude-3-5-sonnet-20241022',
         max_tokens: 8192,
@@ -384,7 +413,8 @@ async function generateWithNvidiaAIFromPDFs(pdfFiles: Array<{ unitName: string; 
   }
   if (content.length < 100) throw new Error('Failed to extract content from PDFs');
   const prompt = `Generate a question paper for "${subjectName}" (${totalMarks} marks) from this content:\n${content.substring(0, 4000)}`;
-  const r = await fetch(`${window.location.origin}/api/nvidia`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'meta/llama-3.1-405b-instruct', messages: [{ role: 'user', content: prompt }], max_tokens: 4096 }) });
+  const authHeaders = await getAuthHeaders();
+  const r = await fetch(`${window.location.origin}/api/nvidia`, { method: 'POST', headers: authHeaders, body: JSON.stringify({ model: 'meta/llama-3.1-405b-instruct', messages: [{ role: 'user', content: prompt }], max_tokens: 4096 }) });
   if (r.ok) { const d = await r.json(); return d.choices[0].message.content; }
   throw new Error('NVIDIA proxy failed');
 }
@@ -395,7 +425,8 @@ async function generateWithGeminiAIFromPDFs(pdfFiles: Array<{ unitName: string; 
   for (const f of pdfFiles) { const e = await extractRealPDFContent(f.file); if (e.success && e.text) content += `\n\n=== ${f.unitName} ===\n${e.text}`; }
   if (content.length < 100) throw new Error('Failed to extract content from PDFs');
   const prompt = `Generate a question paper for "${subjectName}" (${totalMarks} marks) from:\n${content.substring(0, 4000)}`;
-  const r = await fetch(`${window.location.origin}/api/gemini`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'gemini-1.5-flash-latest', contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 4000 } }) });
+  const authHeaders = await getAuthHeaders();
+  const r = await fetch(`${window.location.origin}/api/gemini`, { method: 'POST', headers: authHeaders, body: JSON.stringify({ model: 'gemini-2.0-flash', contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 4000 } }) });
   if (r.ok) { const d = await r.json(); return d.candidates[0].content.parts[0].text; }
   throw new Error('Gemini proxy failed');
 }
@@ -406,7 +437,8 @@ async function generateWithOpenRouterAIFromPDFs(pdfFiles: Array<{ unitName: stri
   for (const f of pdfFiles) { const e = await extractRealPDFContent(f.file); if (e.success && e.text) content += `\n\n=== ${f.unitName} ===\n${e.text}`; }
   if (content.length < 100) throw new Error('Failed to extract content from PDFs');
   const prompt = `Generate a question paper for "${subjectName}" (${totalMarks} marks) from:\n${content.substring(0, 4000)}`;
-  const r = await fetch(`${window.location.origin}/api/openrouter`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'meta-llama/llama-3.3-70b-instruct:free', messages: [{ role: 'user', content: prompt }] }) });
+  const authHeaders = await getAuthHeaders();
+  const r = await fetch(`${window.location.origin}/api/openrouter`, { method: 'POST', headers: authHeaders, body: JSON.stringify({ model: 'meta-llama/llama-3.3-70b-instruct:free', messages: [{ role: 'user', content: prompt }] }) });
   if (r.ok) { const d = await r.json(); return d.choices[0].message.content; }
   throw new Error('OpenRouter proxy failed');
 }

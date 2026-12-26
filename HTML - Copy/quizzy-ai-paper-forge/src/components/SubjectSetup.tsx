@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,6 +33,14 @@ export function SubjectSetup({ onSubjectCreated }: SubjectSetupProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [processingProgress, setProcessingProgress] = useState(0);
   const [processingMessage, setProcessingMessage] = useState('');
+  const objectUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    const urls = objectUrlsRef.current;
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, []);
 
   const { user } = useAuth();
   const { toast } = useToast();
@@ -85,7 +93,11 @@ export function SubjectSetup({ onSubjectCreated }: SubjectSetupProps) {
     if (files && files[0]) {
       const file = files[0];
       const url = URL.createObjectURL(file);
+      objectUrlsRef.current.push(url);
       const newUnits = [...units];
+      if (newUnits[index]?.pdfPreviewUrl) {
+        URL.revokeObjectURL(newUnits[index].pdfPreviewUrl!);
+      }
       newUnits[index] = { ...newUnits[index], pdfFile: file, pdfPreviewUrl: url };
       setUnits(newUnits);
     }

@@ -242,7 +242,6 @@ export async function extractContentForUnits(
           const { data: fileData, error } = await supabase.storage.from('syllabus-files').download(unit.file_url);
           if (error) throw new Error(`Could not download PDF for "${unit.unit_name}".`);
           const pdfFile = new File([fileData], unit.unit_name + '.pdf', { type: 'application/pdf' });
-          const { extractRealPDFContent } = await import('./pdf-extractor-real');
           const extraction = await extractRealPDFContent(pdfFile);
           if (!extraction.success || extraction.text.length < 100) {
             throw new Error(extraction.error || `Could not extract text from "${unit.unit_name}". Please re-upload a text-based PDF.`);

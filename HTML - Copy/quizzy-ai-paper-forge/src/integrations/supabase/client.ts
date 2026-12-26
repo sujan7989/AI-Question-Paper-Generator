@@ -10,28 +10,27 @@ const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1N
 
 export const supabase = createClient(supabaseUrl, supabaseKey);
 
-// Faster network status check
-export async function checkNetworkStatus(): Promise<boolean> {
+/**
+ * Returns HTTP headers including the current Supabase JWT Bearer token
+ * so Vercel serverless /api/* proxies can authenticate the caller.
+ */
+export async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
-    // Use a faster timeout for better responsiveness
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000); // Reduced from 3 to 2 seconds
-
-    const response = await fetch('https://www.google.com/favicon.ico', {
-      method: 'HEAD',
-      mode: 'no-cors',
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-    return true;
-  } catch (error) {
-    // Don't log AbortError as it's expected behavior
-    if (error.name !== 'AbortError') {
-      console.log('Network check failed:', error);
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      headers['Authorization'] = `Bearer ${session.access_token}`;
     }
-    return false;
+  } catch {
+    // If session fetch fails, request proceeds without Authorization and API returns 401
   }
+  return headers;
+}
+
+// Fast, reliable network status check without flaky external favicon requests
+export async function checkNetworkStatus(): Promise<boolean> {
+  if (typeof navigator === 'undefined') return true;
+  return navigator.onLine;
 }
 
 // Enhanced error handling with faster response
@@ -47,7 +46,7 @@ export function handleNetworkError(error: any): string {
   }
 
   if (error.message?.includes('Invalid login credentials')) {
-    return 'Invalid email or password. Please check your credentials and try again.<br><br><strong>Need an account?</strong> <a href="/auth" style="color: #3b82f6; text-decoration: underline;">Sign up here</a>';
+    return 'Invalid email or password. Please check your credentials and try again. If you do not have an account, switch to the Sign Up tab.';
   }
 
   if (error.message?.includes('User not found')) {

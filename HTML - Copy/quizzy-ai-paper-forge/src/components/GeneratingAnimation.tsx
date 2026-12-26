@@ -1,5 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Brain, FileText, Sparkles, CheckCircle, Loader2, Zap, Stars, BookOpen, PenTool, Target } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Brain,
+  FileText,
+  Sparkles,
+  CheckCircle,
+  Zap,
+  Stars,
+  BookOpen,
+  PenTool,
+  Target,
+} from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 
 interface GeneratingAnimationProps {
@@ -7,250 +17,183 @@ interface GeneratingAnimationProps {
   currentStep?: string;
 }
 
-export function GeneratingAnimation({ isGenerating, currentStep = "Generating questions..." }: GeneratingAnimationProps) {
+const STEPS = [
+  { text: 'Analyzing syllabus content', icon: BookOpen, color: 'text-sky-400' },
+  { text: 'Processing unit weightages', icon: Target, color: 'text-emerald-400' },
+  { text: 'AI crafting intelligent questions', icon: Brain, color: 'text-violet-400' },
+  { text: 'Applying Bloom & difficulty levels', icon: Zap, color: 'text-amber-400' },
+  { text: 'Formatting exam paper structure', icon: PenTool, color: 'text-indigo-400' },
+  { text: 'Finalizing question paper', icon: CheckCircle, color: 'text-teal-400' },
+];
+
+export function GeneratingAnimation({
+  isGenerating,
+  currentStep,
+}: GeneratingAnimationProps) {
   const [dots, setDots] = useState('');
   const [stepIndex, setStepIndex] = useState(0);
   const [progress, setProgress] = useState(0);
 
-  const steps = [
-    { text: "🔍 Analyzing syllabus content...", icon: BookOpen, color: "text-blue-500" },
-    { text: "⚖️ Processing unit weightages...", icon: Target, color: "text-green-500" },
-    { text: "🧠 AI crafting intelligent questions...", icon: Brain, color: "text-purple-500" },
-    { text: "✨ Applying difficulty levels...", icon: Zap, color: "text-yellow-500" },
-    { text: "📝 Formatting paper structure...", icon: PenTool, color: "text-indigo-500" },
-    { text: "🎯 Finalizing question paper...", icon: CheckCircle, color: "text-emerald-500" }
-  ];
+  // Stable particle layout so particles never jump between re-renders
+  const particles = useMemo(
+    () =>
+      Array.from({ length: 18 }, (_, i) => ({
+        id: i,
+        left: `${(i * 37 + 13) % 96}%`,
+        top: `${(i * 53 + 7) % 92}%`,
+        size: 3 + (i % 4) * 2,
+        delay: `${(i * 0.35).toFixed(2)}s`,
+        duration: `${3.5 + (i % 5) * 0.9}s`,
+      })),
+    []
+  );
 
   useEffect(() => {
-    if (!isGenerating) return;
+    if (!isGenerating) {
+      setProgress(0);
+      setStepIndex(0);
+      setDots('');
+      return;
+    }
 
-    // Lock body scroll
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    document.body.style.position = 'fixed';
-    document.body.style.width = '100%';
 
     const dotsInterval = setInterval(() => {
-      setDots(prev => prev.length >= 3 ? '' : prev + '.');
-    }, 500);
+      setDots((prev) => (prev.length >= 3 ? '' : prev + '.'));
+    }, 450);
 
+    // Smooth asymptotic progress — approaches 94% gracefully while AI works
     const progressInterval = setInterval(() => {
-      setProgress(prev => {
-        if (prev >= 100) return 100;
-        return prev + Math.random() * 15;
+      setProgress((prev) => {
+        if (prev >= 94) return 94;
+        const remaining = 95 - prev;
+        return Math.min(94, prev + remaining * 0.06 + Math.random() * 1.2);
       });
-    }, 200);
+    }, 250);
 
     const stepInterval = setInterval(() => {
-      setStepIndex(prev => (prev + 1) % steps.length);
-    }, 1500);
+      setStepIndex((prev) => (prev + 1) % STEPS.length);
+    }, 2200);
 
     return () => {
-      // Restore scroll
-      document.body.style.overflow = '';
-      document.body.style.position = '';
-      document.body.style.width = '';
+      document.body.style.overflow = prevOverflow;
       clearInterval(dotsInterval);
       clearInterval(progressInterval);
       clearInterval(stepInterval);
     };
   }, [isGenerating]);
 
-  useEffect(() => {
-    if (!isGenerating) {
-      document.body.style.overflow = '';
-      document.body.style.position = '';
-      document.body.style.width = '';
-      setProgress(0);
-      setStepIndex(0);
-      setDots('');
-    }
-  }, [isGenerating]);
-
   if (!isGenerating) return null;
+
+  const activeStep = STEPS[stepIndex];
+  const StepIcon = activeStep.icon;
 
   return (
     <div
+      className="fixed inset-0 z-[99999] flex items-center justify-center px-4"
       style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        width: '100vw',
-        height: '100vh',
-        zIndex: 99999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'linear-gradient(135deg, rgba(15,23,42,0.97) 0%, rgba(88,28,135,0.97) 50%, rgba(15,23,42,0.97) 100%)',
-        backdropFilter: 'blur(8px)',
+        background:
+          'radial-gradient(circle at 20% 20%, rgba(56,189,248,0.18), transparent 45%), radial-gradient(circle at 80% 80%, rgba(168,85,247,0.22), transparent 45%), rgba(10, 15, 29, 0.92)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
       }}
+      role="status"
+      aria-live="polite"
     >
-      {/* Floating particles */}
-      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
-        {Array.from({ length: 20 }).map((_, i) => (
+      {/* Floating ambient particles */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {particles.map((p) => (
           <div
-            key={i}
-            className="absolute w-2 h-2 bg-white/20 rounded-full animate-float"
+            key={p.id}
+            className="absolute rounded-full bg-white/25 animate-float"
             style={{
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
-              animationDelay: `${Math.random() * 3}s`,
-              animationDuration: `${3 + Math.random() * 4}s`
+              left: p.left,
+              top: p.top,
+              width: p.size,
+              height: p.size,
+              animationDelay: p.delay,
+              animationDuration: p.duration,
             }}
           />
         ))}
       </div>
-      
-      <Card className="w-full max-w-md mx-4 bg-white/10 backdrop-blur-xl border-white/20 shadow-2xl animate-scale-in relative">
-        <CardContent className="p-6 sm:p-10 text-center space-y-5 sm:space-y-8">
-          {/* Enhanced AI Brain Icon with Multiple Animations */}
-          <div className="relative">
-            {/* Outer glow ring */}
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 via-blue-500 via-purple-500 to-pink-500 rounded-full blur-2xl opacity-60 animate-pulse scale-150"></div>
-            
-            {/* Middle rotating ring */}
-            <div className="absolute inset-2 border-2 border-gradient-to-r from-cyan-400 to-purple-500 rounded-full animate-spin-slow opacity-40"></div>
-            
-            {/* Main icon container */}
-            <div className="relative bg-gradient-to-br from-cyan-400 via-blue-500 via-purple-500 to-pink-500 rounded-full p-4 sm:p-6 w-20 h-20 sm:w-28 sm:h-28 mx-auto flex items-center justify-center shadow-2xl animate-float">
-              <Brain className="w-10 h-10 sm:w-14 sm:h-14 text-white animate-pulse" />
+
+      <Card className="w-full max-w-md bg-slate-900/70 backdrop-blur-2xl border border-white/15 shadow-2xl animate-scale-in relative overflow-hidden">
+        <CardContent className="p-7 sm:p-9 text-center space-y-6">
+          {/* AI Brain Orb with orbital rings */}
+          <div className="relative mx-auto w-28 h-28 flex items-center justify-center">
+            <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-cyan-400 via-violet-500 to-pink-500 blur-2xl opacity-50 animate-pulse" />
+            <div
+              className="absolute inset-0 rounded-full border border-dashed border-cyan-300/40 animate-spin"
+              style={{ animationDuration: '9s' }}
+            />
+            <div
+              className="absolute inset-2 rounded-full border border-violet-300/40 animate-spin"
+              style={{ animationDuration: '6s', animationDirection: 'reverse' }}
+            />
+            <div className="relative bg-gradient-to-br from-cyan-400 via-indigo-500 to-purple-600 rounded-full p-5 shadow-xl shadow-indigo-500/30">
+              <Brain className="w-11 h-11 text-white" />
             </div>
-            
-            {/* Floating sparkles */}
-            <div className="absolute -top-3 -right-3 animate-bounce">
-              <Sparkles className="w-8 h-8 text-yellow-300 animate-pulse" />
-            </div>
-            <div className="absolute -bottom-2 -left-2 animate-bounce" style={{ animationDelay: '0.5s' }}>
-              <Stars className="w-6 h-6 text-cyan-300 animate-pulse" />
-            </div>
-            <div className="absolute top-1 -left-4 animate-bounce" style={{ animationDelay: '1s' }}>
-              <Zap className="w-5 h-5 text-yellow-400 animate-pulse" />
-            </div>
+            <Sparkles className="absolute -top-1 -right-1 w-6 h-6 text-amber-300 animate-pulse" />
+            <Stars
+              className="absolute -bottom-1 -left-1 w-5 h-5 text-cyan-300 animate-pulse"
+              style={{ animationDelay: '0.6s' }}
+            />
           </div>
 
-          {/* Enhanced Title */}
-          <div className="space-y-4">
-            <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400 bg-clip-text text-transparent animate-gradient">
-              🤖 AI Question Paper Generation
+          {/* Title & Step indicator */}
+          <div className="space-y-3">
+            <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-300 via-violet-300 to-pink-300 bg-clip-text text-transparent">
+              Crafting Your Question Paper
             </h3>
-            <div className="flex items-center justify-center space-x-3 p-4 bg-white/5 rounded-xl border border-white/10">
-              <div className={`${steps[stepIndex].color} animate-bounce`}>
-                {React.createElement(steps[stepIndex].icon, { className: "w-5 h-5" })}
-              </div>
-              <p className="text-white font-medium">
-                {steps[stepIndex].text}{dots}
+            <div className="flex items-center justify-center gap-2.5 px-4 py-3 bg-white/5 rounded-xl border border-white/10 min-h-[48px]">
+              <StepIcon className={`w-4 h-4 shrink-0 ${activeStep.color}`} />
+              <p className="text-sm text-white/90 font-medium">
+                {currentStep && currentStep !== 'Generating questions...'
+                  ? currentStep
+                  : activeStep.text}
+                <span className="inline-block w-5 text-left">{dots}</span>
               </p>
             </div>
           </div>
 
-          {/* Enhanced Progress Bar */}
-          <div className="space-y-4">
-            <div className="relative">
-              <div className="w-full bg-white/10 rounded-full h-3 overflow-hidden">
-                <div 
-                  className="bg-gradient-to-r from-cyan-400 via-blue-500 via-purple-500 to-pink-500 h-3 rounded-full transition-all duration-500 ease-out relative animate-shimmer"
-                  style={{ width: `${Math.min(progress, 100)}%` }}
-                >
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-slide"></div>
-                </div>
-              </div>
-              <div className="flex justify-between items-center mt-2">
-                <p className="text-sm text-white/80 font-medium">
-                  {Math.round(progress)}% Complete
-                </p>
-                <div className="flex space-x-1">
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="w-2 h-2 bg-cyan-400 rounded-full animate-bounce"
-                      style={{ animationDelay: `${i * 0.2}s` }}
-                    />
-                  ))}
-                </div>
-              </div>
+          {/* Progress Bar */}
+          <div className="space-y-2">
+            <div className="w-full bg-white/10 rounded-full h-2.5 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-pink-500 transition-all duration-300 ease-out"
+                style={{ width: `${Math.min(progress, 100)}%` }}
+              />
+            </div>
+            <div className="flex justify-between items-center text-xs text-white/60">
+              <span>{Math.round(progress)}% complete</span>
+              <span>Usually takes 5–15s</span>
             </div>
           </div>
 
-          {/* Enhanced Animated Process Icons */}
-          <div className="grid grid-cols-3 gap-4">
-            <div className="flex flex-col items-center space-y-2 p-3 bg-white/5 rounded-xl border border-white/10">
-              <FileText className="w-6 h-6 text-blue-400 animate-bounce" />
-              <span className="text-xs text-white/80 font-medium">Content</span>
-            </div>
-            <div className="flex flex-col items-center space-y-2 p-3 bg-white/5 rounded-xl border border-white/10">
-              <Brain className="w-6 h-6 text-purple-400 animate-pulse" style={{ animationDelay: '0.5s' }} />
-              <span className="text-xs text-white/80 font-medium">AI Brain</span>
-            </div>
-            <div className="flex flex-col items-center space-y-2 p-3 bg-white/5 rounded-xl border border-white/10">
-              <CheckCircle className="w-6 h-6 text-emerald-400 animate-spin" style={{ animationDelay: '1s' }} />
-              <span className="text-xs text-white/80 font-medium">Output</span>
-            </div>
-          </div>
-
-          {/* Pulsing Footer */}
-          <div className="flex justify-center items-center space-x-2 pt-4">
-            <div className="flex space-x-1">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="w-1 h-6 bg-gradient-to-t from-cyan-400 to-purple-400 rounded-full animate-wave"
-                  style={{ animationDelay: `${i * 0.1}s` }}
-                />
-              ))}
-            </div>
-            <span className="text-white/60 text-sm font-medium ml-3">Crafting your perfect paper...</span>
+          {/* Stage badges */}
+          <div className="grid grid-cols-3 gap-3 pt-1">
+            {[
+              { label: 'Syllabus', icon: FileText, color: 'text-sky-400', active: stepIndex <= 1 },
+              { label: 'AI Engine', icon: Brain, color: 'text-violet-400', active: stepIndex >= 2 && stepIndex <= 3 },
+              { label: 'Paper', icon: CheckCircle, color: 'text-emerald-400', active: stepIndex >= 4 },
+            ].map(({ label, icon: Icon, color, active }) => (
+              <div
+                key={label}
+                className={`flex flex-col items-center gap-1.5 p-2.5 rounded-xl border transition-all duration-500 ${
+                  active
+                    ? 'bg-white/10 border-white/25 scale-[1.03]'
+                    : 'bg-white/[0.03] border-white/10 opacity-60'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${color}`} />
+                <span className="text-[11px] text-white/80 font-medium">{label}</span>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>
-      
-      <style>{`
-        @keyframes float {
-          0%, 100% { transform: translateY(0px) rotate(0deg); }
-          50% { transform: translateY(-10px) rotate(180deg); }
-        }
-        @keyframes spin-slow {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        @keyframes shimmer {
-          0% { background-position: -200% 0; }
-          100% { background-position: 200% 0; }
-        }
-        @keyframes slide {
-          0% { transform: translateX(-100%); }
-          100% { transform: translateX(100%); }
-        }
-        @keyframes wave {
-          0%, 100% { transform: scaleY(1); }
-          50% { transform: scaleY(1.5); }
-        }
-        @keyframes gradient {
-          0% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-        .animate-float {
-          animation: float 6s ease-in-out infinite;
-        }
-        .animate-spin-slow {
-          animation: spin-slow 3s linear infinite;
-        }
-        .animate-shimmer {
-          background-size: 200% 100%;
-          animation: shimmer 2s infinite;
-        }
-        .animate-slide {
-          animation: slide 2s infinite;
-        }
-        .animate-wave {
-          animation: wave 1s ease-in-out infinite;
-        }
-        .animate-gradient {
-          background-size: 200% 200%;
-          animation: gradient 3s ease infinite;
-        }
-      `}</style>
     </div>
   );
-} 
+}
