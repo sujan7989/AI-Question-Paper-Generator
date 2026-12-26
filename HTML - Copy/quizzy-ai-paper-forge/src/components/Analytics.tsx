@@ -32,6 +32,7 @@ export function Analytics() {
   const [generatedPapers, setGeneratedPapers] = useState<any[]>([]);
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [engineStatus, setEngineStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [userToDelete, setUserToDelete] = useState<{ id: string; name: string } | null>(null);
 
   // Memoized data fetching function
@@ -109,6 +110,21 @@ export function Analytics() {
   useEffect(() => {
     fetchAnalyticsData();
   }, [fetchAnalyticsData]);
+
+  // Real live health check for backend & Supabase status
+  useEffect(() => {
+    let active = true;
+    const checkHealth = async () => {
+      try {
+        const res = await fetch(`${window.location.origin}/api/keep-alive`, { method: 'GET' });
+        if (active) setEngineStatus(res.ok ? 'online' : 'offline');
+      } catch {
+        if (active) setEngineStatus('offline');
+      }
+    };
+    checkHealth();
+    return () => { active = false; };
+  }, []);
 
   // Memoized computed values
   const totalSubjects = useMemo(() => subjects.length, [subjects]);
@@ -439,10 +455,21 @@ export function Analytics() {
             </div>
             <div className="flex items-center justify-between pt-2 border-t">
               <span className="text-sm">AI Engine</span>
-              <Badge variant="default" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 text-emerald-500 pulse-dot inline-block" />
-                Online
-              </Badge>
+              {engineStatus === 'checking' ? (
+                <Badge variant="outline" className="text-muted-foreground flex items-center gap-1.5">
+                  Checking...
+                </Badge>
+              ) : engineStatus === 'online' ? (
+                <Badge variant="default" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 text-emerald-500 pulse-dot inline-block" />
+                  Online
+                </Badge>
+              ) : (
+                <Badge variant="destructive" className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-red-300 inline-block" />
+                  Offline
+                </Badge>
+              )}
             </div>
           </CardContent>
         </Card>
